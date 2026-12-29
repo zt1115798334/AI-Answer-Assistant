@@ -1,0 +1,55 @@
+{
+  "manifest_version": 3,
+  "name": "AI Answer Assistant",
+  "version": "1.1.0",
+  "description": "识别网页题目，连接用户自选 AI 模型，支持后台任务与网页安静模式",
+  "permissions": [
+    "activeTab",
+    "storage",
+    "scripting",
+    "sidePanel"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "action": {
+    "default_icon": {
+      "128": "icons/icon128.svg"
+    }
+  },
+  "icons": {
+    "128": "icons/icon128.svg"
+  },
+  "side_panel": {
+    "default_path": "popup.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "modules/site-matcher.js",
+        "modules/template-manager.js",
+        "modules/scanner-enhanced.js",
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ]
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "templates/*.json"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ]
+}
