@@ -313,3 +313,7 @@ html.ai-assistant-quiet .ai-answer-processing,html.ai-assistant-quiet .ai-answer
 .ai-visual-pointer.ai-pointer-fade { opacity:0; }
 @keyframes ai-pointer-ripple { from { transform:scale(.35); opacity:.9; } to { transform:scale(1.7); opacity:0; } }
 html.ai-assistant-quiet .ai-visual-pointer { display:none !important; }
+
+/* AI 自动指针接管时隐藏网页原生光标；用户移动/点击后立即恢复原生光标。 */
+html.ai-virtual-cursor-active,
+html.ai-virtual-cursor-active * { cursor: none !important; }
