@@ -57,6 +57,52 @@
     '[contenteditable="true"]',
   ];
 
+  // 页面内可视化指针：仅绘制动画，不移动操作系统真实鼠标
+  let visualPointer = null;
+  let pointerAnimationFrame = 0;
+  function ensureVisualPointer() {
+    if (visualPointer && visualPointer.isConnected) return visualPointer;
+    const pointer = document.createElement("div");
+    pointer.className = "ai-visual-pointer";
+    pointer.setAttribute("aria-hidden", "true");
+    pointer.innerHTML = '<svg viewBox="0 0 28 36" focusable="false"><path d="M3 2.5 24.5 22l-9.2 1.1-4.8 9.2L3 2.5Z" fill="#fff" stroke="#111827" stroke-width="2.2" stroke-linejoin="round"/><path d="m10.5 23.5 4.2 8" stroke="#111827" stroke-width="2.2" stroke-linecap="round"/></svg>';
+    document.documentElement.appendChild(pointer);
+    visualPointer = pointer;
+    return pointer;
+  }
+  async function moveVisualPointerTo(element) {
+    if (!element || !element.isConnected) return;
+    const rect = element.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const pointer = ensureVisualPointer();
+    const targetX = Math.min(window.innerWidth - 8, Math.max(8, rect.left + rect.width / 2));
+    const targetY = Math.min(window.innerHeight - 8, Math.max(8, rect.top + rect.height / 2));
+    const startX = Number(pointer.dataset.x || Math.max(12, window.innerWidth * 0.12));
+    const startY = Number(pointer.dataset.y || Math.max(12, window.innerHeight * 0.18));
+    const startedAt = performance.now();
+    pointer.classList.remove("ai-pointer-click", "ai-pointer-fade");
+    pointer.style.opacity = "1";
+    cancelAnimationFrame(pointerAnimationFrame);
+    await new Promise(resolve => {
+      const step = now => {
+        const progress = Math.min(1, (now - startedAt) / 420);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const x = startX + (targetX - startX) * eased;
+        const y = startY + (targetY - startY) * eased;
+        pointer.style.transform = "translate3d(" + x + "px, " + y + "px, 0)";
+        pointer.dataset.x = String(x);
+        pointer.dataset.y = String(y);
+        if (progress < 1 && isRunning) pointerAnimationFrame = requestAnimationFrame(step);
+        else resolve();
+      };
+      pointerAnimationFrame = requestAnimationFrame(step);
+    });
+    if (isRunning) { pointer.classList.add("ai-pointer-click"); await sleep(100); }
+  }
+  function hideVisualPointer() {
+    cancelAnimationFrame(pointerAnimationFrame);
+    if (visualPointer) visualPointer.classList.add("ai-pointer-fade");
+  }
   // AI分析得到的选择器缓存
   let aiDetectedSelectors = null;
 
@@ -792,6 +838,7 @@ sendLog(
     }
 
     isRunning = false;
+    hideVisualPointer();
     sendComplete();
   }
 
@@ -1013,6 +1060,8 @@ sendLog(
         ? String(answers[0])
         : answers.map((a) => String(a)).join("；");
 
+    await moveVisualPointerTo(inputElement);
+    if (!isRunning) return;
     await fillInput(inputElement, combinedAnswer);
     console.log(`[AI答题助手] 填空已填写: ${combinedAnswer}`);
   }
@@ -1040,6 +1089,7 @@ sendLog(
   // Stop answering
   function stopAnswering() {
     isRunning = false;
+    hideVisualPointer();
   }
 
   // 逐题获取AI答案（只发送单道题目，不发送整页HTML）
@@ -1247,6 +1297,11 @@ sendLog(
       console.warn("[AI答题助手] clickElement: element为空");
       return;
     }
+
+    // 页面指针先移动到目标附近，再执行现有 DOM 点击兼容逻辑。
+    const pointerTarget = element.tagName === "INPUT" ? (element.closest("label") || element) : element;
+    await moveVisualPointerTo(pointerTarget);
+    if (!isRunning) return;
 
     console.log("[AI答题助手] 点击元素:", element.tagName, element.className);
 
