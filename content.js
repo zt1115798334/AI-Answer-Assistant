@@ -57,9 +57,18 @@
     '[contenteditable="true"]',
   ];
 
-  // 页面内可视化指针：仅绘制动画，不移动操作系统真实鼠标
+  // 页面内可视化指针：只绘制网页动画，不移动操作系统鼠标。
+  // AI 指针显示时用 CSS 隐藏网页区域内的原生光标；用户真实移动鼠标后立即让出控制权。
   let visualPointer = null;
   let pointerAnimationFrame = 0;
+  let pointerResumeTimer = 0;
+  let lastPointerTarget = null;
+  let pointerInteractionVersion = 0;
+
+  function setVirtualCursorActive(active) {
+    document.documentElement.classList.toggle("ai-virtual-cursor-active", Boolean(active));
+  }
+
   function ensureVisualPointer() {
     if (visualPointer && visualPointer.isConnected) return visualPointer;
     const pointer = document.createElement("div");
@@ -70,10 +79,39 @@
     visualPointer = pointer;
     return pointer;
   }
+
+  function suspendVirtualPointerForUser() {
+    if (!isRunning || !visualPointer) return;
+    pointerInteractionVersion++;
+    clearTimeout(pointerResumeTimer);
+    setVirtualCursorActive(false);
+    visualPointer.classList.add("ai-pointer-fade");
+    pointerResumeTimer = setTimeout(() => {
+      if (!isRunning || !lastPointerTarget || !lastPointerTarget.isConnected) return;
+      visualPointer.classList.remove("ai-pointer-fade");
+      visualPointer.style.opacity = "1";
+      setVirtualCursorActive(true);
+    }, 1500);
+  }
+
+  // 只响应可信的真实用户输入；扩展自身派发的合成事件不会抢占指针。
+  document.addEventListener("pointermove", event => {
+    if (event.isTrusted && event.pointerType !== "touch") suspendVirtualPointerForUser();
+  }, true);
+  document.addEventListener("mousemove", event => {
+    if (event.isTrusted) suspendVirtualPointerForUser();
+  }, true);
+  document.addEventListener("click", event => {
+    if (event.isTrusted) suspendVirtualPointerForUser();
+  }, true);
+
   async function moveVisualPointerTo(element) {
-    if (!element || !element.isConnected) return;
+    if (!element || !element.isConnected || !isRunning) return;
     const rect = element.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
+    lastPointerTarget = element;
+    clearTimeout(pointerResumeTimer);
+    const interactionVersion = pointerInteractionVersion;
     const pointer = ensureVisualPointer();
     const targetX = Math.min(window.innerWidth - 8, Math.max(8, rect.left + rect.width / 2));
     const targetY = Math.min(window.innerHeight - 8, Math.max(8, rect.top + rect.height / 2));
@@ -82,9 +120,14 @@
     const startedAt = performance.now();
     pointer.classList.remove("ai-pointer-click", "ai-pointer-fade");
     pointer.style.opacity = "1";
+    setVirtualCursorActive(true);
     cancelAnimationFrame(pointerAnimationFrame);
     await new Promise(resolve => {
       const step = now => {
+        if (!isRunning || interactionVersion !== pointerInteractionVersion) {
+          resolve();
+          return;
+        }
         const progress = Math.min(1, (now - startedAt) / 420);
         const eased = 1 - Math.pow(1 - progress, 3);
         const x = startX + (targetX - startX) * eased;
@@ -92,15 +135,21 @@
         pointer.style.transform = "translate3d(" + x + "px, " + y + "px, 0)";
         pointer.dataset.x = String(x);
         pointer.dataset.y = String(y);
-        if (progress < 1 && isRunning) pointerAnimationFrame = requestAnimationFrame(step);
+        if (progress < 1) pointerAnimationFrame = requestAnimationFrame(step);
         else resolve();
       };
       pointerAnimationFrame = requestAnimationFrame(step);
     });
-    if (isRunning) { pointer.classList.add("ai-pointer-click"); await sleep(100); }
+    if (isRunning && interactionVersion === pointerInteractionVersion) {
+      pointer.classList.add("ai-pointer-click");
+      await sleep(100);
+    }
   }
+
   function hideVisualPointer() {
+    clearTimeout(pointerResumeTimer);
     cancelAnimationFrame(pointerAnimationFrame);
+    setVirtualCursorActive(false);
     if (visualPointer) visualPointer.classList.add("ai-pointer-fade");
   }
   // AI分析得到的选择器缓存
