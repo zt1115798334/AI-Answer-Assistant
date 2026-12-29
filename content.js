@@ -66,7 +66,10 @@
   let pointerInteractionVersion = 0;
 
   function setVirtualCursorActive(active) {
-    document.documentElement.classList.toggle("ai-virtual-cursor-active", Boolean(active));
+    document.documentElement.classList.toggle(
+      "ai-virtual-cursor-active",
+      Boolean(active) && !document.documentElement.classList.contains("ai-assistant-quiet")
+    );
   }
 
   function ensureVisualPointer() {
@@ -155,8 +158,19 @@
   // AI分析得到的选择器缓存
   let aiDetectedSelectors = null;
 
-  chrome.storage.local.get(["quietPageMode"], data => { if (data?.quietPageMode) document.documentElement.classList.add("ai-assistant-quiet"); });
-  chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{ if(message?.action==="setQuietMode"){document.documentElement.classList.toggle("ai-assistant-quiet",Boolean(message.enabled));sendResponse({success:true});} });
+  chrome.storage.local.get(["quietPageMode"], data => {
+    if (data?.quietPageMode) {
+      document.documentElement.classList.add("ai-assistant-quiet");
+      setVirtualCursorActive(false);
+    }
+  });
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message?.action === "setQuietMode") {
+      document.documentElement.classList.toggle("ai-assistant-quiet", Boolean(message.enabled));
+      if (message.enabled) setVirtualCursorActive(false);
+      sendResponse({ success: true });
+    }
+  });
   // Message listener
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     switch (message.action) {
