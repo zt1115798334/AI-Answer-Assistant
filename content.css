@@ -304,3 +304,12 @@
 }
 
 html.ai-assistant-quiet .ai-answer-processing,html.ai-assistant-quiet .ai-answer-completed-mark,html.ai-assistant-quiet .ai-answer-toast,html.ai-assistant-quiet .ai-floating-panel{display:none!important}
+
+
+/* 页面内可视化鼠标指针 */
+.ai-visual-pointer { position:fixed; left:0; top:0; width:28px; height:36px; z-index:2147483647; pointer-events:none !important; opacity:1; transform:translate3d(12px,12px,0); transform-origin:2px 2px; transition:opacity .22s ease; filter:drop-shadow(0 2px 3px rgba(0,0,0,.38)); will-change:transform; }
+.ai-visual-pointer svg { display:block; width:28px; height:36px; overflow:visible; }
+.ai-visual-pointer.ai-pointer-click::after { content:""; position:absolute; left:4px; top:5px; width:18px; height:18px; border:2px solid #2563eb; border-radius:50%; animation:ai-pointer-ripple .42s ease-out both; }
+.ai-visual-pointer.ai-pointer-fade { opacity:0; }
+@keyframes ai-pointer-ripple { from { transform:scale(.35); opacity:.9; } to { transform:scale(1.7); opacity:0; } }
+html.ai-assistant-quiet .ai-visual-pointer { display:none !important; }
